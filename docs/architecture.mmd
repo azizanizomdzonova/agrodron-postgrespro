@@ -1,0 +1,9 @@
+flowchart TD
+  A[Агродрон и оператор] --> B[CSV / REST API]
+  B --> C[FastAPI: проверка данных]
+  C --> D[(PostgreSQL + PostGIS)]
+  D --> E[Наблюдения и геоданные]
+  E --> F[Правило приоритета]
+  F --> G[Задания агроному]
+  G --> H[Журнал task_events]
+  D --> I[SQL-аналитика]

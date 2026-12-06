@@ -1,0 +1,4 @@
+flight_id,issue_type,severity,confidence,latitude,longitude,description
+1,low_ndvi,high,0.94,55.755,37.612,Зона пониженного вегетационного индекса
+1,weed_patch,medium,0.81,55.756,37.614,Вероятный очаг сорной растительности
+1,waterlogging,low,0.58,55.754,37.609,Возможное переувлажнение
