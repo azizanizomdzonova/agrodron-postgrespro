@@ -11,7 +11,7 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U agro -d agrodron"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U agro -d agrodron"]
       interval: 5s
       timeout: 5s
       retries: 20
