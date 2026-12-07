@@ -1,78 +1,108 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Path, Query
+
 from agrodron.db import connect
-from agrodron.schemas import ObservationIn, TaskUpdate
-from agrodron.service import create_observation, list_tasks
+from agrodron.schemas import FlightCreate, ObservationIn, TaskStatus, TaskUpdate
+from agrodron.service import create_flight, create_observation, list_tasks, update_task
 
-app = FastAPI(title="AgroDrone DB API", version="1.0.0",
-              description="Учёт полётов агродронов, обнаружений и заданий агроному.")
+app = FastAPI(
+    title="AgroDrone DB API",
+    version="1.1.0",
+    description=(
+        "REST API для учёта полётов агродронов, наблюдений и заданий агроному. "
+        "Входные данные проверяются Pydantic, бизнес-правила выполняются сервисным слоем."
+    ),
+)
 
-@app.get("/health")
+
+@app.get("/health", tags=["Служебные"])
 def health():
     try:
         with connect() as conn:
             conn.execute("SELECT 1")
         return {"status": "ok", "database": "connected"}
-    except Exception as exc:
-        raise HTTPException(503, detail=f"database unavailable: {exc}")
+    except Exception:
+        raise HTTPException(status_code=503, detail="База данных недоступна")
 
-@app.get("/fields")
+
+@app.get("/fields", tags=["Справочники"])
 def fields():
     with connect() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id,farm_id,name,area_ha,crop FROM fields ORDER BY id")
+        cur.execute("SELECT id, farm_id, name, area_ha, crop FROM fields ORDER BY id")
         return cur.fetchall()
 
-@app.get("/drones")
+
+@app.get("/drones", tags=["Справочники"])
 def drones():
     with connect() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id,serial_number,model,status FROM drones ORDER BY id")
+        cur.execute("SELECT id, serial_number, model, status FROM drones ORDER BY id")
         return cur.fetchall()
 
-@app.get("/flights")
-def flights(field_id: int | None = None):
+
+@app.get("/flights", tags=["Полёты"])
+def flights(field_id: int | None = Query(default=None, gt=0)):
     with connect() as conn, conn.cursor() as cur:
-        if field_id:
-            cur.execute("SELECT * FROM flights WHERE field_id=%s ORDER BY started_at DESC", (field_id,))
+        if field_id is not None:
+            cur.execute(
+                "SELECT * FROM flights WHERE field_id=%s ORDER BY started_at DESC",
+                (field_id,),
+            )
         else:
             cur.execute("SELECT * FROM flights ORDER BY started_at DESC")
         return cur.fetchall()
 
-@app.post("/observations", status_code=201)
-def observations(payload: ObservationIn):
-    result = create_observation(payload)
-    if result is None:
-        raise HTTPException(404, detail="flight_id not found")
-    return result
 
-@app.get("/observations")
+@app.post("/flights", status_code=201, tags=["Полёты"])
+def add_flight(payload: FlightCreate):
+    try:
+        return create_flight(payload)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/observations", status_code=201, tags=["Наблюдения"])
+def observations(payload: ObservationIn):
+    try:
+        return create_observation(payload)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/observations", tags=["Наблюдения"])
 def get_observations():
     with connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT * FROM v_observation_trace ORDER BY observation_id DESC")
         return cur.fetchall()
 
-@app.get("/tasks")
-def tasks(status: str | None = None):
+
+@app.get("/tasks", tags=["Задания"])
+def tasks(status: TaskStatus | None = Query(default=None)):
     return list_tasks(status)
 
-@app.patch("/tasks/{task_id}")
-def update_task(task_id: int, payload: TaskUpdate):
-    changes = payload.model_dump(exclude_unset=True)
-    if not changes:
-        raise HTTPException(400, detail="no fields supplied")
-    allowed = {"status", "agronomist_id", "resolution_note"}
-    if set(changes) - allowed:
-        raise HTTPException(400, detail="unsupported fields")
-    assignments = ", ".join(f"{key}=%s" for key in changes)
-    values = list(changes.values()) + [task_id]
-    with connect() as conn, conn.cursor() as cur:
-        cur.execute(f"UPDATE tasks SET {assignments} WHERE id=%s RETURNING *", values)
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(404, detail="task not found")
-        conn.commit()
-        return row
 
-@app.get("/tasks/{task_id}/history")
-def task_history(task_id: int):
+@app.patch("/tasks/{task_id}", tags=["Задания"])
+def patch_task(
+    payload: TaskUpdate,
+    task_id: int = Path(gt=0),
+):
+    changes = payload.model_dump(exclude_unset=True)
+    try:
+        return update_task(task_id, changes)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/tasks/{task_id}/history", tags=["Задания"])
+def task_history(task_id: int = Path(gt=0)):
     with connect() as conn, conn.cursor() as cur:
-        cur.execute("SELECT * FROM task_events WHERE task_id=%s ORDER BY changed_at", (task_id,))
+        cur.execute("SELECT id FROM tasks WHERE id=%s", (task_id,))
+        if cur.fetchone() is None:
+            raise HTTPException(status_code=404, detail="Задание не найдено")
+        cur.execute(
+            "SELECT * FROM task_events WHERE task_id=%s ORDER BY changed_at, id",
+            (task_id,),
+        )
         return cur.fetchall()

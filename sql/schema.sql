@@ -1,3 +1,4 @@
+
 CREATE EXTENSION IF NOT EXISTS postgis;
 
 CREATE TABLE IF NOT EXISTS farms (
@@ -41,11 +42,11 @@ CREATE TABLE IF NOT EXISTS flights (
     pilot_name TEXT NOT NULL,
     started_at TIMESTAMPTZ NOT NULL,
     ended_at TIMESTAMPTZ,
-    flight_status TEXT NOT NULL DEFAULT 'completed'
+    flight_status TEXT NOT NULL DEFAULT 'planned'
       CHECK (flight_status IN ('planned','in_progress','completed','aborted')),
     route geometry(LineString, 4326),
     telemetry JSONB NOT NULL DEFAULT '{}'::jsonb,
-    CHECK (ended_at IS NULL OR ended_at >= started_at)
+    CHECK (ended_at IS NULL OR ended_at > started_at)
 );
 CREATE INDEX IF NOT EXISTS flights_field_time_idx ON flights(field_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS flights_drone_time_idx ON flights(drone_id, started_at DESC);
