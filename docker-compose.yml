@@ -1,3 +1,4 @@
+
 services:
   db:
     image: postgis/postgis:16-3.4
@@ -15,15 +16,35 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  migrate:
+    image: postgis/postgis:16-3.4
+    environment:
+      DATABASE_URL: postgresql://agro:agro_demo_password@db:5432/agrodron
+    volumes:
+      - ./sql/upgrade_case_schema.sql:/migration.sql:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - psql "$$DATABASE_URL" -v ON_ERROR_STOP=1 -f /migration.sql
+
   api:
     build: .
     environment:
       DATABASE_URL: postgresql://agro:agro_demo_password@db:5432/agrodron
     ports:
       - "8000:8000"
+    volumes:
+      - ./data/source:/app/data/source:ro
     depends_on:
-      db:
-        condition: service_healthy
-    command: sh -c "python -m agrodron.seed && uvicorn agrodron.main:app --host 0.0.0.0 --port 8000"
+      migrate:
+        condition: service_completed_successfully
+    command: sh -c "python -m agrodron.import_case_data --source-dir /app/data/source && uvicorn agrodron.main:app --host 0.0.0.0 --port 8000"
+
 volumes:
   pgdata:
+    external: true
+    name: agrodron_postgres_hackathon_pgdata
