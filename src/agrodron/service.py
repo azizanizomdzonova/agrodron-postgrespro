@@ -3,7 +3,7 @@ from psycopg.types.json import Jsonb
 
 
 def priority_for(severity: str, confidence: float) -> str:
-    """Определяет приоритет задания по тяжести и уверенности модели."""
+    
     if severity == "critical":
         return "critical"
     if severity == "high" and confidence >= 0.80:
@@ -14,7 +14,7 @@ def priority_for(severity: str, confidence: float) -> str:
 
 
 def create_flight(data):
-    """Создаёт полёт после проверки поля, дрона и его технического состояния."""
+    
     with connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT id FROM fields WHERE id = %s", (data.field_id,))
         if cur.fetchone() is None:
@@ -65,7 +65,7 @@ def create_flight(data):
 
 
 def create_observation(data):
-    """Сохраняет наблюдение и автоматически создаёт задание агроному."""
+    
     priority = priority_for(data.severity, data.confidence)
     due_hours = {"critical": 4, "high": 24, "medium": 72, "low": 168}[priority]
 
@@ -132,7 +132,7 @@ def list_tasks(status=None):
 
 
 def update_task(task_id: int, changes: dict):
-    """Обновляет разрешённые поля задания с проверкой назначаемого агронома."""
+    
     allowed = {"status", "agronomist_id", "resolution_note"}
     if not changes or set(changes) - allowed:
         raise ValueError("Переданы пустые или неподдерживаемые поля")
@@ -142,7 +142,7 @@ def update_task(task_id: int, changes: dict):
         if cur.fetchone() is None:
             raise LookupError("Задание не найдено")
 
-        # NULL снимает назначение; ненулевой ID должен принадлежать активному агроному.
+        
         if "agronomist_id" in changes and changes["agronomist_id"] is not None:
             cur.execute(
                 "SELECT id, active FROM agronomists WHERE id=%s",
@@ -154,7 +154,7 @@ def update_task(task_id: int, changes: dict):
             if not agronomist["active"]:
                 raise ValueError("Нельзя назначить неактивного агронома")
 
-        # Имена колонок берутся только из фиксированного allowlist выше.
+        
         assignments = ", ".join(f"{column}=%s" for column in changes)
         values = list(changes.values()) + [task_id]
         cur.execute(
