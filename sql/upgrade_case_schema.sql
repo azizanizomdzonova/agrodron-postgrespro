@@ -41,6 +41,10 @@ ALTER TABLE flights ADD CONSTRAINT flights_end_after_start_strict
     CHECK (ended_at IS NULL OR ended_at > started_at);
 
 ALTER TABLE observations ADD COLUMN IF NOT EXISTS issue_type_id BIGINT REFERENCES issue_types(id) ON DELETE RESTRICT;
+-- Remove the old uniqueness rule: different image fragments
+-- may share the same flight, issue type and observation time.
+ALTER TABLE observations
+    DROP CONSTRAINT IF EXISTS observations_flight_id_issue_type_observed_at_key;
 ALTER TABLE observations ADD COLUMN IF NOT EXISTS image_record_id BIGINT REFERENCES image_records(id) ON DELETE RESTRICT;
 ALTER TABLE observations ADD COLUMN IF NOT EXISTS fragment_code TEXT;
 ALTER TABLE observations ADD COLUMN IF NOT EXISTS ndvi NUMERIC(5,3) CHECK (ndvi IS NULL OR ndvi BETWEEN -1 AND 1);
